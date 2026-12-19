@@ -483,7 +483,7 @@ bool touchPrefsActivateWifiSlot(int idx);
  *  credentials still live in the meshcomod NVS namespace; connecting copies a
  *  saved network into it + requests an apply. ssid/pwd sizes mirror
  *  WIFI_CONFIG_SSID_MAX (32) / WIFI_CONFIG_PWD_MAX (64). */
-constexpr int TOUCH_WIFI_NET_COUNT = 8;
+constexpr int TOUCH_WIFI_NET_COUNT = 16;
 struct TouchWifiNet {
   bool     used;
   bool     auto_join;
@@ -491,7 +491,7 @@ struct TouchWifiNet {
   char     ssid[33];
   char     pwd[65];
 };
-/** Read saved network idx (0..7). out.used == false when the slot is empty. */
+/** Read saved network idx (0..15). out.used == false when the slot is empty. */
 bool touchPrefsGetWifiNet(int idx, TouchWifiNet& out);
 /** Index of the saved network with this exact ssid, or -1. */
 int  touchPrefsFindWifiNet(const char* ssid);

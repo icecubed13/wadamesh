@@ -1993,7 +1993,7 @@ bool touchPrefsSetWifiSlot(int idx, const char* label,
 static void wifiNetKey(int idx, char kind, char out[8]) {
   int p = 0;
   out[p++] = 'w'; out[p++] = 'n';
-  out[p++] = (char)('0' + (idx & 0x07));
+  out[p++] = "0123456789abcdef"[idx];
   out[p++] = kind;
   out[p]   = '\0';
 }
@@ -3304,7 +3304,7 @@ static int backupKeys(BkKey* out, int cap) {
 // word, and the Wi-Fi slots come last: on 2026-10-26 the list was 158 keys on most
 // boards and 167 on the Pager (its vibration, battery care and motion keys), so a
 // Pager backup lost its last saved Wi-Fi slots. Keep well clear of the count.
-static constexpr int kBackupKeyCap = 192;
+static constexpr int kBackupKeyCap = 256;
 static constexpr size_t kBackupBlobMax = 2048;
 
 static void bkPrintJsonStr(Print& out, const char* s) {
