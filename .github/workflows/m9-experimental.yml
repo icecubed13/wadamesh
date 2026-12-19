@@ -1,0 +1,31 @@
+name: M9 experimental verification
+on:
+  push:
+    branches: [feature/thinknode-m9-usability]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/run-host-tests.sh
+  m9-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install platformio
+      - name: Compile experimental M9 firmware
+        run: |
+          unset WIFI_SSID WIFI_PWD
+          pio run -e ThinkNode_M9_companion_radio_touch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m9-experimental-${{ github.sha }}
+          path: .pio/build/ThinkNode_M9_companion_radio_touch/firmware.bin
+          if-no-files-found: error
