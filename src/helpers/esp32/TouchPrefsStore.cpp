@@ -2043,7 +2043,7 @@ int touchPrefsSaveWifiNet(const char* ssid, const char* pwd, bool auto_join) {
   // metadata-only re-save).
   char use_pwd[65];
   if (pwd && pwd[0]) strlcpy(use_pwd, pwd, sizeof(use_pwd));
-  else { TouchWifiNet ex; use_pwd[0] = '\0'; if (touchPrefsGetWifiNet(idx, ex) && ex.used) strlcpy(use_pwd, ex.pwd, sizeof(use_pwd)); }
+  else { TouchWifiNet ex; use_pwd[0] = '\0'; if (touchPrefsGetWifiNet(idx, ex) && ex.used && strcmp(ex.ssid, ssid) == 0) strlcpy(use_pwd, ex.pwd, sizeof(use_pwd)); }
   const uint32_t ctr = (s_prefs.isKey("wnctr") ? s_prefs.getUInt("wnctr", 0) : 0) + 1;
   s_prefs.end();
   if (!s_prefs.begin(TOUCH_NS, false)) { s_begun = s_prefs.begin(TOUCH_NS, true); return -1; }
