@@ -6,6 +6,7 @@
 #if defined(ESP32)
 
 #include "WifiRuntimeStore.h"
+#include "../WifiProfilePolicy.h"
 
 #include "WebAuthCode.h"   // weakFixed(): the fixed browser code (#837)
 #include "SdNvsPrefs.h"   // NVS, or SD /meshcomod fallback when NVS is unusable (Launcher)
@@ -1990,12 +1991,9 @@ bool touchPrefsSetWifiSlot(int idx, const char* label,
 // ---- Saved "known networks" store (reworked iPhone/Android-style Wi-Fi) -----
 // Keys per idx: "wn<idx>s" ssid, "wn<idx>p" pwd, "wn<idx>f" flags uchar
 // (bit0 used, bit1 auto-join), "wn<idx>r" rank uint32. "wnctr" = global recency.
-static void wifiNetKey(int idx, char kind, char out[8]) {
-  int p = 0;
-  out[p++] = 'w'; out[p++] = 'n';
-  out[p++] = "0123456789abcdef"[idx];
-  out[p++] = kind;
-  out[p]   = '\0';
+static_assert(TOUCH_WIFI_NET_COUNT == WifiProfilePolicy::kSlotCount, "Wi-Fi slot count mismatch");
+static void wifiNetKey(int idx, char kind, char (&out)[8]) {
+  (void)WifiProfilePolicy::key(idx, kind, out);
 }
 
 bool touchPrefsGetWifiNet(int idx, TouchWifiNet& out) {
@@ -2043,7 +2041,7 @@ int touchPrefsSaveWifiNet(const char* ssid, const char* pwd, bool auto_join) {
   // metadata-only re-save).
   char use_pwd[65];
   if (pwd && pwd[0]) strlcpy(use_pwd, pwd, sizeof(use_pwd));
-  else { TouchWifiNet ex; use_pwd[0] = '\0'; if (touchPrefsGetWifiNet(idx, ex) && ex.used && strcmp(ex.ssid, ssid) == 0) strlcpy(use_pwd, ex.pwd, sizeof(use_pwd)); }
+  else { TouchWifiNet ex; use_pwd[0] = '\0'; if (touchPrefsGetWifiNet(idx, ex) && WifiProfilePolicy::keepPassword(ssid, pwd, ex.used, ex.ssid)) strlcpy(use_pwd, ex.pwd, sizeof(use_pwd)); }
   const uint32_t ctr = (s_prefs.isKey("wnctr") ? s_prefs.getUInt("wnctr", 0) : 0) + 1;
   s_prefs.end();
   if (!s_prefs.begin(TOUCH_NS, false)) { s_begun = s_prefs.begin(TOUCH_NS, true); return -1; }
