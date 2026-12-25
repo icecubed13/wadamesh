@@ -10,6 +10,17 @@ class M9CaseMode {
   enum class Mode : uint8_t { Normal, NextUpper, CapsLock };
   Mode mode() const { return mode_; }
   void reset() { mode_ = Mode::Normal; }
+  // Explicit composer menu action; no inference from physical key sequences.
+  void cycle() {
+    switch (mode_) {
+      case Mode::Normal: mode_ = Mode::NextUpper; break;
+      case Mode::NextUpper: mode_ = Mode::CapsLock; break;
+      case Mode::CapsLock: mode_ = Mode::Normal; break;
+    }
+  }
+  const char* label() const {
+    return mode_ == Mode::CapsLock ? "ABC" : mode_ == Mode::NextUpper ? "Abc" : "abc";
+  }
   void toggleCaps() { mode_ = mode_ == Mode::CapsLock ? Mode::Normal : Mode::CapsLock; }
   void toggleNextUpper() {
     if (mode_ == Mode::CapsLock) return;

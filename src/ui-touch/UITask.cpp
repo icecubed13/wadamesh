@@ -226,6 +226,7 @@ static_assert(ChannelSenderSplit::kMaxWireName >= (size_t)UITask::MAX_SENDER_NAM
   #elif defined(HAS_M9_KEYBOARD)
     #include <M9Keyboard.h>
     #include <M9KeyGuard.h>   // kM9DoubleSpaceMs
+    #include <M9CaseMode.h>
   #endif
   #if defined(HAS_CARDKB)
     #include "../helpers/input/CardKbKeyboard.h"
@@ -3982,6 +3983,15 @@ static lv_indev_drv_t s_nav_keypad_drv;
 
 // ---- Panel currently linked to the keyboard (or nullptr) ----
 static LvChatPanel* s_kb_panel = nullptr;
+#if defined(HAS_M9_KEYBOARD)
+static M9CaseMode s_m9_case_mode;
+static LvChatPanel* s_m9_case_panel = nullptr;
+static lv_obj_t* s_m9_case_ta = nullptr;
+static void m9CaseReset();
+static void m9CaseFocusChanged(lv_obj_t* focused);
+static void composerCountRefresh(LvChatPanel* p);
+static void m9FocusChatControl(lv_obj_t* obj, bool edit);
+#endif
 /** Full-width strip above the on-screen keyboard: mirrors the focused textarea so edits stay visible. */
 static lv_obj_t* s_kb_mirror_root = nullptr;
 static lv_obj_t* s_kb_mirror_ta = nullptr;
@@ -7270,6 +7280,9 @@ static void navFocusCb(lv_group_t* g) {
     s_nav_ta_editing = (f == g_lv.ch.composer_ta || f == g_lv.dm.composer_ta);
 #else
     s_nav_ta_editing = (f != nullptr && (by_touch || f == g_lv.ch.composer_ta || f == g_lv.dm.composer_ta));
+#endif
+#if defined(HAS_M9_KEYBOARD)
+    m9CaseFocusChanged(f);
 #endif
     s_nav_focus_prev = f;
   }
@@ -11778,6 +11791,9 @@ static void kbMirrorBind(lv_obj_t* real_ta) {
 }
 
 static void hideKb() {
+#if defined(HAS_M9_KEYBOARD)
+  m9CaseReset();
+#endif
   accentExit();   // tear down any open accent picker
   accentBoxHide();
   spellBoxHide();
@@ -11851,8 +11867,14 @@ static void showKb(LvChatPanel* p, bool reveal) {
   kbMirrorSyncToReal();
   s_kb_bind_ta = nullptr;
   if (s_kb_mirror_root) lv_obj_add_flag(s_kb_mirror_root, LV_OBJ_FLAG_HIDDEN);
+#if defined(HAS_M9_KEYBOARD)
+  if (s_m9_case_ta && s_m9_case_ta != p->composer_ta) m9CaseReset();
+#endif
   s_kb_panel = p;
   lv_keyboard_set_textarea(g_lv.keyboard, p->composer_ta);
+#if defined(HAS_M9_KEYBOARD)
+  composerCountRefresh(p);
+#endif
   // lv_keyboard_set_textarea focuses the *keyboard*, not the field, so the
   // composer shows no cursor and reads as "not targeted". Focus it explicitly —
   // on the T-Deck this is the auto-target when a chat opens (typing already
@@ -13141,15 +13163,23 @@ static void keyboardCb(lv_event_t* e) {
 // it when the cap is actually reached so a keyboard that has gone quiet is
 // visibly the limit rather than a fault. Counted in codepoints to match how
 // LVGL enforces max_length: by bytes an emoji would read as four characters.
-static void composerCountCb(lv_event_t* e) {
-  LvChatPanel* p = (LvChatPanel*)lv_event_get_user_data(e);
-  if (!p || !p->composer_cnt || !lv_obj_is_valid(p->composer_cnt)) return;
+static void composerCountRefresh(LvChatPanel* p) {
+  if (!p || !p->composer_ta || !lv_obj_is_valid(p->composer_ta) ||
+      !p->composer_cnt || !lv_obj_is_valid(p->composer_cnt)) return;
   const char* txt = lv_textarea_get_text(p->composer_ta);
   const uint32_t used = txt ? _lv_txt_get_encoded_length(txt) : 0;
   const uint32_t cap  = (uint32_t)UITask::MAX_MSG_TEXT;
+#if defined(HAS_M9_KEYBOARD)
+  // Show case mode in the existing counter without shrinking the compose field.
+  const char* mode = (s_m9_case_panel == p && s_m9_case_ta == p->composer_ta)
+      ? s_m9_case_mode.label() : "abc";
+  if (used * 4 < cap * 3) lv_label_set_text(p->composer_cnt, mode);
+  else lv_label_set_text_fmt(p->composer_cnt, "%s %u/%u", mode, (unsigned)used, (unsigned)cap);
+#else
   // Quiet until the last quarter; a short message should not carry a readout.
   if (used * 4 < cap * 3) { lv_obj_add_flag(p->composer_cnt, LV_OBJ_FLAG_HIDDEN); return; }
   lv_label_set_text_fmt(p->composer_cnt, "%u/%u", (unsigned)used, (unsigned)cap);
+#endif
   lv_obj_set_style_text_color(p->composer_cnt,
                               lv_color_hex(used >= cap ? COLOR_STATUS_WARN : COLOR_SUB),
                               LV_PART_MAIN);
@@ -13157,6 +13187,18 @@ static void composerCountCb(lv_event_t* e) {
   lv_obj_align(p->composer_cnt, LV_ALIGN_TOP_RIGHT, -SC(4), -SC(2));
   lv_obj_move_foreground(p->composer_cnt);
 }
+static void composerCountCb(lv_event_t* e) {
+  composerCountRefresh((LvChatPanel*)lv_event_get_user_data(e));
+}
+#if defined(HAS_M9_KEYBOARD)
+static void m9CaseReset() {
+  LvChatPanel* old = s_m9_case_panel;
+  s_m9_case_mode.reset();
+  s_m9_case_panel = nullptr;
+  s_m9_case_ta = nullptr;
+  if (old) composerCountRefresh(old);
+}
+#endif
 
 static void composerFocusCb(lv_event_t* e) {
   const lv_event_code_t code = lv_event_get_code(e);
@@ -16205,7 +16247,19 @@ static void txtMenuHide() {
   s_txtmenu_ta = nullptr;
 }
 
-enum { TXT_CUT = 0, TXT_COPY, TXT_PASTE, TXT_SELALL, TXT_SYM, TXT_EMOJI, TXT_KEYS };
+enum { TXT_CUT = 0, TXT_COPY, TXT_PASTE, TXT_SELALL, TXT_SYM, TXT_EMOJI, TXT_KEYS, TXT_CASE };
+#if defined(HAS_M9_KEYBOARD)
+static LvChatPanel* m9CasePanelFor(lv_obj_t* ta) {
+  LvChatPanel* p = navOpenChatPanel();
+  return (p && ta && p->composer_ta == ta && lv_obj_is_valid(ta)) ? p : nullptr;
+}
+static void m9CaseFocusChanged(lv_obj_t* focused) {
+  // The edit menu temporarily takes focus. Preserve mode only while that
+  // menu belongs to the very same composer, not across other fields.
+  if (s_m9_case_ta && focused && focused != s_m9_case_ta &&
+      s_txtmenu_ta != s_m9_case_ta) m9CaseReset();
+}
+#endif
 
 // A key field takes the key out of whatever was pasted (#526): a copied message
 // carries text around it, and the field's length cap would otherwise keep that
@@ -16237,6 +16291,21 @@ static void txtMenuCellCb(lv_event_t* e) {
   intptr_t act = reinterpret_cast<intptr_t>(lv_event_get_user_data(e));
   lv_obj_t* ta = s_txtmenu_ta;
   if (!ta) { txtMenuHide(); return; }
+#if defined(HAS_M9_KEYBOARD)
+  if (act == TXT_CASE) {
+    LvChatPanel* p = m9CasePanelFor(ta);
+    txtMenuHide();
+    if (!p) { m9CaseReset(); return; }
+    if (s_m9_case_ta != ta) m9CaseReset();
+    s_m9_case_panel = p;
+    s_m9_case_ta = ta;
+    s_m9_case_mode.cycle();
+    showKb(p, false);
+    m9FocusChatControl(ta, true);
+    composerCountRefresh(p);
+    return;
+  }
+#endif
 #if CAP_EXT_KEYBOARD && !CAP_KEYBOARD
   if (act == TXT_KEYS) { txtMenuHide(); externalKbdSummonKeys(ta); return; }   // the real field, not a mirror
 #endif
@@ -16285,15 +16354,18 @@ static void txtMenuShow(lv_obj_t* ta) {
   txtMenuHide();
   if (!ta) return;
   s_txtmenu_ta = ta;
-  static const char* const kLabels[] = { "Cut", "Copy", "Paste", "All", "Sym", "Emoji", LV_SYMBOL_KEYBOARD };
+  static const char* const kLabels[] = { "Cut", "Copy", "Paste", "All", "Sym", "Emoji", LV_SYMBOL_KEYBOARD, "Case" };
   // While an external keyboard types, a keyboard cell leads the row: the only way
   // to bring the on-screen keys up under it (#715).
-  int acts[7];
+  int acts[8];
   int n = 0;
 #if CAP_EXT_KEYBOARD && !CAP_KEYBOARD
   if (externalKbdKeysOffered()) acts[n++] = TXT_KEYS;
 #endif
   for (int a = TXT_CUT; a <= TXT_EMOJI; ++a) acts[n++] = a;
+#if defined(HAS_M9_KEYBOARD)
+  if (m9CasePanelFor(ta)) acts[n++] = TXT_CASE;
+#endif
   const int ch = 34, gap = 4, pad = 6;
   // Fit the cells to the panel rather than to a number that happened to work on a
   // 320 px screen: at the old fixed 48 px this was already 268 px wide, so the
@@ -60858,7 +60930,10 @@ if (g_lv.task && g_lv.task->isManualLock()) {
   // Function-row navigation is firmware-owned from every unlocked screen,
   // including Lua apps, pickers and active text fields. Dispatch it before any
   // of those contexts can interpret or swallow the sentinel byte.
-  if (m9IsGlobalShortcutKey(key) && m9HandleNavKey(key)) return;
+  if (m9IsGlobalShortcutKey(key)) {
+    m9CaseReset();
+    if (m9HandleNavKey(key)) return;
+  }
 
   // The Cut/Copy/Paste menu is not in the popup registry, so Back would close the
   // screen beneath it (or leave edit mode). Back closes just the menu (#940).
@@ -60936,6 +61011,8 @@ if (g_lv.task && g_lv.task->isManualLock()) {
   lv_obj_t* ta = ta_focused;
 #endif
 #if defined(HAS_M9_KEYBOARD)
+  if (s_m9_case_ta && s_txtmenu_ta != s_m9_case_ta &&
+      (ta != s_m9_case_ta || m9CasePanelFor(ta) != s_m9_case_panel)) m9CaseReset();
   // The accent box owns the arrows WHILE IT IS UP, so this has to come before
   // m9HandleArrowKey, which consumes LEFT/RIGHT to move the caret and returns.
   // Below it, the variants appeared and could never be selected (#410): the box
@@ -61386,6 +61463,15 @@ if (g_lv.task && g_lv.task->isManualLock()) {
     composerMentionRefresh(ta);
 #endif
   } else if (key >= 0x20 && key < 0x7F) {      // printable ASCII
+#if defined(HAS_M9_KEYBOARD)
+    // Only transform keyboard letters destined for the opted-in chat composer.
+    // PINs, Wi-Fi passwords, terminals, key fields, paste and non-letter keys
+    // retain their existing paths.
+    if (s_m9_case_ta == ta && s_m9_case_panel && m9CasePanelFor(ta) == s_m9_case_panel) {
+      key = s_m9_case_mode.apply(static_cast<uint8_t>(key));
+      composerCountRefresh(s_m9_case_panel);
+    }
+#endif
     bool shifted = (key >= 'A' && key <= 'Z');
     const char* mapped = keyboardLayoutMapHwKey(keyboardLayoutsGetCurrent(), key, shifted);
     if (mapped) {
@@ -88742,6 +88828,9 @@ void UITask::wakeScreen() {
 }
 
 void UITask::lockScreen() {
+#if defined(HAS_M9_KEYBOARD)
+  m9CaseReset();
+#endif
 #if defined(HAS_CROWPANEL_35) || defined(HAS_CROWPANEL_50) || defined(HAS_CROWPANEL_P4_101)
   // No physical unlock button: imported lock preferences must still allow touch wake.
   sleepScreen();
@@ -89515,6 +89604,9 @@ void UITask::toggleScreenLock() {
 // Tanmatsu Vol- SHORT-click / idle-dim: soft screen sleep — backlight off, NOT hard-locked, so any
 // key (or another Vol- click) wakes it. Like the V4 user button, minus the touch-block (no touch here).
 void UITask::sleepScreen() {
+#if defined(HAS_M9_KEYBOARD)
+  m9CaseReset();
+#endif
   if (_screen_off) return;
   touchScreenBacklight(false);
   setCpuForScreen(false);   // screen dark -> drop to 80 MHz

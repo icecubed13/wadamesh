@@ -4,7 +4,7 @@ Experimental branch only. Preserve upstream mesh protocol, identity, data, exist
 
 ## Stage 1: keyboard
 - [x] Explicit host-side case-state component and test source (not yet integrated).
-- [ ] Opt-in composer UI action and abc/Abc/ABC indicator; reset on leaving field/lock; do not transform password, terminal or key input.
+- [x] Implement composer-only Case action in the existing long-OK edit menu, cycling abc / Abc / ABC. Case mode is indicated in the message counter, one-shot is consumed by the next ASCII letter, and mode resets on leaving the composer or locking/sleeping. No password, PIN or terminal transformation. Host case tests pass; physical menu navigation and display still need verification.
 - [ ] Verify Elecrow controller source, revision, flashing/recovery and ability to emit Sym+Shift events. Stock controller only returns final characters; do not guess chords or intercept printable characters.
 - [ ] Sticky symbol, text editing, repeat/debounce controls, draft preservation, undo. Preserve existing double-space language selection unless user changes preference.
 ## Stage 2: Wi-Fi
