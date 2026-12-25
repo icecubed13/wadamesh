@@ -22,6 +22,8 @@ int main() {
   assert(chooseSlotWithoutEviction(-1, 15) == 15);
   assert(chooseSlotWithoutEviction(16, 16) == kStorageFull);
   assert(key(15, 'p', buf) && std::string(buf) == "wnfp");
+  char backupKey[16];
+  assert(key(15, 'p', backupKey) && std::string(backupKey) == "wnfp");
   assert(!key(-1, 's', buf) && !buf[0]);
   assert(!key(16, 's', buf) && !buf[0]);
   assert(!key(0, 'x', buf) && !buf[0]);

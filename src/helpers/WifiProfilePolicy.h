@@ -12,7 +12,9 @@ inline int chooseSlotWithoutEviction(int existing, int freeSlot) {
   return kStorageFull;
 }
 // Keep legacy wn0...wn7 keys intact; new slots are wn8...wnf.
-inline bool key(int index, char field, char (&out)[8]) {
+template <std::size_t N>
+inline bool key(int index, char field, char (&out)[N]) {
+  static_assert(N >= 5, "Wi-Fi key buffer too small");
   out[0] = '\0';
   if (index < 0 || index >= kSlotCount) return false;
   if (field != 's' && field != 'p' && field != 'f' && field != 'r') return false;

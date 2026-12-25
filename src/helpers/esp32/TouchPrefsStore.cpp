@@ -1992,7 +1992,8 @@ bool touchPrefsSetWifiSlot(int idx, const char* label,
 // Keys per idx: "wn<idx>s" ssid, "wn<idx>p" pwd, "wn<idx>f" flags uchar
 // (bit0 used, bit1 auto-join), "wn<idx>r" rank uint32. "wnctr" = global recency.
 static_assert(TOUCH_WIFI_NET_COUNT == WifiProfilePolicy::kSlotCount, "Wi-Fi slot count mismatch");
-static void wifiNetKey(int idx, char kind, char (&out)[8]) {
+template <std::size_t N>
+static void wifiNetKey(int idx, char kind, char (&out)[N]) {
   (void)WifiProfilePolicy::key(idx, kind, out);
 }
 
