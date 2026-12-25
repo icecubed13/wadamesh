@@ -15,6 +15,12 @@ int main() {
     }
   }
   assert(keys.size() == 64);
+  // Full storage must never evict a different SSID. An existing slot may still update.
+  assert(chooseSlotWithoutEviction(-1, -1) == kStorageFull);
+  assert(chooseSlotWithoutEviction(15, -1) == 15);
+  assert(chooseSlotWithoutEviction(5, 2) == 5);
+  assert(chooseSlotWithoutEviction(-1, 15) == 15);
+  assert(chooseSlotWithoutEviction(16, 16) == kStorageFull);
   assert(key(15, 'p', buf) && std::string(buf) == "wnfp");
   assert(!key(-1, 's', buf) && !buf[0]);
   assert(!key(16, 's', buf) && !buf[0]);

@@ -8,8 +8,10 @@ Experimental branch only. Preserve upstream mesh protocol, identity, data, exist
 - [ ] Verify Elecrow controller source, revision, flashing/recovery and ability to emit Sym+Shift events. Stock controller only returns final characters; do not guess chords or intercept printable characters.
 - [ ] Sticky symbol, text editing, repeat/debounce controls, draft preservation, undo. Preserve existing double-space language selection unless user changes preference.
 ## Stage 2: Wi-Fi
-- [ ] Inspect existing saved slots and auto-join in UITask and rejoin code; upstream WifiRoam already iterates saved auto-join profiles when active AP is absent.
-- [ ] Verify existing stable behavior versus main; expose easy add/edit/remove/connect, priority, hidden SSID, failure status, optional idle shutdown. Keep credentials local and out of logs/exports; retain existing profiles and avoid scan/reconnect conflicts.
+- [x] Inspect existing saved slots and auto-join in UITask and rejoin code; upstream WifiRoam already iterates saved auto-join profiles when active AP is absent.
+- [x] Implement 16-slot storage policy and test legacy slot keys and SSID-specific password retention.
+- [x] Implement M9 full-storage rejection, explicit forget confirmation, saved password edit/reconnect, connection-start failure feedback, and avoid interrupting an existing Wi-Fi connection merely by opening Settings. A deliberate scan may briefly disconnect. Firmware compilation and physical navigation/switching checks still required.
+- [ ] Connection priority, optional idle shutdown, remaining failure handling and hardware migration checks. Keep credentials local and out of logs/exports; retain existing profiles and avoid scan/reconnect conflicts.
 ## Further stages
 - [ ] Messaging: drafts per conversation, search, favorites, templates, outbox, length and acknowledgments, confirmation and optional local dictionary.
 - [ ] Navigation: configurable physical buttons where events exist, focus retention, contextual labels, accelerated scrolling and compact control panel.

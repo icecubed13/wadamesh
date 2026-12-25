@@ -4,6 +4,13 @@
 
 namespace WifiProfilePolicy {
 constexpr int kSlotCount = 16;
+constexpr int kStorageFull = -2;
+// Existing SSIDs may always be updated. Never evict a different saved network.
+inline int chooseSlotWithoutEviction(int existing, int freeSlot) {
+  if (existing >= 0 && existing < kSlotCount) return existing;
+  if (freeSlot >= 0 && freeSlot < kSlotCount) return freeSlot;
+  return kStorageFull;
+}
 // Keep legacy wn0...wn7 keys intact; new slots are wn8...wnf.
 inline bool key(int index, char field, char (&out)[8]) {
   out[0] = '\0';

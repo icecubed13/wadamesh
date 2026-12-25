@@ -496,7 +496,8 @@ bool touchPrefsGetWifiNet(int idx, TouchWifiNet& out);
 /** Index of the saved network with this exact ssid, or -1. */
 int  touchPrefsFindWifiNet(const char* ssid);
 /** Add or update a network by ssid (preserves the old passphrase when pwd is
- *  empty), bumping its recency. Evicts the least-recent when full. -> idx / -1. */
+ *  empty), bumping its recency. M9 returns -2 when full; other targets evict
+ *  the least-recent. Returns a slot index or negative failure. */
 int  touchPrefsSaveWifiNet(const char* ssid, const char* pwd, bool auto_join);
 /** Delete saved network idx. */
 bool touchPrefsForgetWifiNet(int idx);

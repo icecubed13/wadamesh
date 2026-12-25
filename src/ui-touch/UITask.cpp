@@ -24589,8 +24589,21 @@ static lv_obj_t* wifiSheetOpenFullscreen(const char* title) {
 // Save the network (passphrase preserved if blank) + connect to it.
 static void wifiDoJoin(const char* ssid, const char* pwd, bool auto_join) {
   if (!ssid || !ssid[0]) return;
+#if defined(HAS_THINKNODE_M9)
+  const int existing = touchPrefsFindWifiNet(ssid);
+  TouchWifiNet saved;
+  if (existing >= 0 && touchPrefsGetWifiNet(existing, saved) && saved.used)
+    auto_join = saved.auto_join;
+#endif
   const int idx = touchPrefsSaveWifiNet(ssid, pwd, auto_join);
-  if (idx >= 0) touchPrefsConnectWifiNet(idx);
+  if (idx < 0) {
+    if (g_lv.task) g_lv.task->showAlert(idx == -2 ? TR("Saved networks full. Forget one first.") : TR("Could not save network"), 2200);
+    return; // keep the join form and entered credentials intact
+  }
+  if (!touchPrefsConnectWifiNet(idx)) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Saved, but connection could not start"), 2000);
+    return;
+  }
   wifiSheetClose();
   hideKb();
   if (g_lv.task) g_lv.task->showAlert(TR("Connecting\xE2\x80\xA6"), 1400);
@@ -24598,6 +24611,7 @@ static void wifiDoJoin(const char* ssid, const char* pwd, bool auto_join) {
 }
 static void wifiJoinConfirmCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED && lv_event_get_code(e) != LV_EVENT_READY) return;
+  kbMirrorSyncToReal();
   char ssid[33] = {0}, pwd[65] = {0};
   if (s_wifi_sheet_ssid_ta) strlcpy(ssid, lv_textarea_get_text(s_wifi_sheet_ssid_ta), sizeof ssid);
   else                      strlcpy(ssid, s_wifi_sheet_ssid, sizeof ssid);
@@ -24647,7 +24661,13 @@ static void openWifiJoinSheet(const char* ssid, bool manual) {
     s_wifi_sheet_ssid_ta = nullptr;
   }
 
-  lv_obj_t* pl = lv_label_create(body); lv_label_set_text(pl, TR("Password (empty = open)"));
+  lv_obj_t* pl = lv_label_create(body);
+#if defined(HAS_THINKNODE_M9)
+  const bool saved_network = ssid && ssid[0] && touchPrefsFindWifiNet(ssid) >= 0;
+  lv_label_set_text(pl, saved_network ? TR("Password (empty keeps saved)") : TR("Password (empty = open)"));
+#else
+  lv_label_set_text(pl, TR("Password (empty = open)"));
+#endif
   lv_obj_set_style_text_font(pl, &g_font_12, LV_PART_MAIN); lv_obj_set_style_text_color(pl, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
   lv_obj_set_pos(pl, 0, yy);
   {
@@ -24682,7 +24702,13 @@ static void openWifiJoinSheet(const char* ssid, bool manual) {
   lv_obj_set_style_bg_color(join, lv_color_hex(COLOR_STATUS_OK), LV_PART_MAIN);
   lv_obj_set_style_text_color(join, lv_color_hex(COLOR_ON_STATUS_OK), LV_PART_MAIN);
   lv_obj_add_event_cb(join, wifiJoinConfirmCb, LV_EVENT_CLICKED, nullptr);
-  { lv_obj_t* l = lv_label_create(join); lv_label_set_text(l, TR("Join")); lv_obj_center(l); }
+  { lv_obj_t* l = lv_label_create(join);
+#if defined(HAS_THINKNODE_M9)
+    lv_label_set_text(l, saved_network ? TR("Save & Connect") : TR("Join"));
+#else
+    lv_label_set_text(l, TR("Join"));
+#endif
+    lv_obj_center(l); }
   yy += SC(46);
 
   lv_obj_t* cancel = lv_btn_create(body);
@@ -24698,17 +24724,56 @@ static void openWifiJoinSheet(const char* ssid, bool manual) {
 static void wifiDetailsConnectCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   const int idx = s_wifi_sheet_net_idx;
+#if defined(HAS_THINKNODE_M9)
+  if (idx < 0 || !touchPrefsConnectWifiNet(idx)) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Could not start connection"), 1800);
+    return;
+  }
+  wifiSheetClose();
+#else
   wifiSheetClose();
   if (idx >= 0) touchPrefsConnectWifiNet(idx);
+#endif
   if (g_lv.task) g_lv.task->showAlert(TR("Connecting\xE2\x80\xA6"), 1400);
   wifiRebuildNetworkList();
 }
+#if defined(HAS_THINKNODE_M9)
+static int s_m9_wifi_forget_idx = -1;
+static char s_m9_wifi_forget_ssid[33] = {0};
+static void m9WifiForgetConfirmed() {
+  TouchWifiNet n;
+  const int idx = s_m9_wifi_forget_idx;
+  s_m9_wifi_forget_idx = -1;
+  if (idx < 0 || !touchPrefsGetWifiNet(idx, n) || !n.used ||
+      strcmp(n.ssid, s_m9_wifi_forget_ssid) != 0) return;
+  if (!touchPrefsForgetWifiNet(idx)) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Could not forget network"), 1800);
+    return;
+  }
+  wifiSheetClose();
+  wifiRebuildNetworkList();
+}
+static void m9WifiEditPasswordCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  TouchWifiNet n;
+  if (s_wifi_sheet_net_idx < 0 || !touchPrefsGetWifiNet(s_wifi_sheet_net_idx, n) || !n.used) return;
+  openWifiJoinSheet(n.ssid, false);
+}
+#endif
 static void wifiDetailsForgetCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   const int idx = s_wifi_sheet_net_idx;
+#if defined(HAS_THINKNODE_M9)
+  TouchWifiNet n;
+  if (idx < 0 || !touchPrefsGetWifiNet(idx, n) || !n.used) return;
+  s_m9_wifi_forget_idx = idx;
+  strlcpy(s_m9_wifi_forget_ssid, n.ssid, sizeof(s_m9_wifi_forget_ssid));
+  showConfirm(TR("Forget this saved network?"), TR("Forget"), m9WifiForgetConfirmed, true);
+#else
   wifiSheetClose();
   if (idx >= 0) touchPrefsForgetWifiNet(idx);
   wifiRebuildNetworkList();
+#endif
 }
 static void wifiDetailsAutoJoinCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
@@ -24765,6 +24830,13 @@ static void openWifiDetailsSheet(int net_idx) {
     { lv_obj_t* l = lv_label_create(con); lv_label_set_text(l, TR("Connect")); lv_obj_center(l); }
     yy += SC(46);
   }
+#if defined(HAS_THINKNODE_M9)
+  lv_obj_t* edit = lv_btn_create(body);
+  lv_obj_set_size(edit, iw, SC(38)); lv_obj_set_pos(edit, 0, yy); styleButton(edit);
+  lv_obj_add_event_cb(edit, m9WifiEditPasswordCb, LV_EVENT_CLICKED, nullptr);
+  { lv_obj_t* l = lv_label_create(edit); lv_label_set_text(l, TR("Edit password")); lv_obj_center(l); }
+  yy += SC(46);
+#endif
   lv_obj_t* forget = lv_btn_create(body);
   lv_obj_set_size(forget, iw, SC(38)); lv_obj_set_pos(forget, 0, yy); styleButton(forget);
   lv_obj_set_style_bg_color(forget, lv_color_hex(themeRole(0xC44B55, COLOR_STATUS_DANGER)), LV_PART_MAIN);
@@ -24853,7 +24925,12 @@ static void wifiRebuildNetworkList() {
     setActionRowRaw(c, UI_ICON_WIFI, s_wifiscan_ssids[i], nullptr, wifiOtherRowCb, (void*)(intptr_t)i);
     ++other;
   }
+#if defined(HAS_THINKNODE_M9)
+  if (other == 0) setNote(c, scanning_now ? "Scanning\xE2\x80\xA6" : "Use Scan to find nearby networks");
+  if (connected || wifiConfigHasRuntime()) setNote(c, "Scanning may briefly disconnect Wi-Fi.");
+#else
   if (other == 0) setNote(c, scanning_now ? "Scanning\xE2\x80\xA6" : "No other networks found");
+#endif
   // The scan is also kicked when the page opens. While one runs the row says so and does nothing.
   lv_obj_t* scan = setActionRow(c, UI_ICON_REFRESH_CW, scanning_now ? "Scanning\xE2\x80\xA6" : "Scan again", nullptr,
                                 scanning_now ? nullptr : wifiRefreshRowCb, nullptr, SET_NORMAL, false);
@@ -25043,7 +25120,13 @@ static void buildWifiSettings() {
   // drops the link first when connected (the S3 cannot sweep while associated).
   s_wifi_list_cont = setColumn("Networks");
   // Not for the web console's copy of the page: the scan drops the link the browser is on.
+#if defined(HAS_THINKNODE_M9)
+  // Visiting settings must not interrupt a live link or an ongoing join.
+  if (wifiConfigWantsWifi() && !s_wc.on && WiFi.status() != WL_CONNECTED && !wifiConfigHasRuntime())
+    wifiKickScan();
+#else
   if (wifiConfigWantsWifi() && !s_wc.on) wifiKickScan();
+#endif
   wifiRebuildNetworkList();
 #else
   lv_obj_t* c = setCard("");

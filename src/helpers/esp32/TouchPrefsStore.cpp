@@ -2029,6 +2029,11 @@ int touchPrefsSaveWifiNet(const char* ssid, const char* pwd, bool auto_join) {
     for (int i = 0; i < TOUCH_WIFI_NET_COUNT && idx < 0; ++i)
       if (touchPrefsGetWifiNet(i, n) && !n.used) idx = i;
   }
+#if defined(HAS_THINKNODE_M9)
+  // M9: explicit deletion is the only way to free a filled slot.
+  idx = WifiProfilePolicy::chooseSlotWithoutEviction(idx, -1);
+  if (idx < 0) return idx;
+#else
   if (idx < 0) {                                   // else evict the least-recent
     uint32_t lo = UINT32_MAX; int loi = 0;
     for (int i = 0; i < TOUCH_WIFI_NET_COUNT; ++i) {
@@ -2037,6 +2042,7 @@ int touchPrefsSaveWifiNet(const char* ssid, const char* pwd, bool auto_join) {
     }
     idx = loi;
   }
+#endif
   // Preserve the existing passphrase if the caller passed an empty one (e.g. a
   // metadata-only re-save).
   char use_pwd[65];
